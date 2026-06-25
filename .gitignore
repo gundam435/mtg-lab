@@ -1,0 +1,41 @@
+# Build output
+bin/
+obj/
+dist/
+out/
+
+# .NET
+*.user
+*.suo
+.vs/
+
+# Node / Angular
+node_modules/
+.angular/
+npm-debug.log*
+yarn-error.log*
+
+# Databases — rebuildable card reference + precious play data (not distributed)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/
+
+# Third-party / copyrighted data — user-supplied, not distributed
+rules/*.txt
+**/cards.xml
+*.csv
+
+# Python
+__pycache__/
+*.pyc
+
+# Local agent / IDE config
+.claude/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store

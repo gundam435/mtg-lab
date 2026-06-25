@@ -1,0 +1,124 @@
+<div class="board-wrap">
+  <header class="toolbar">
+    <div class="games">
+      <label>Game</label>
+      <select [ngModel]="selectedId()" (ngModelChange)="select($event)">
+        @for (g of games(); track g.id) {
+          <option [value]="g.id">#{{ g.id }} - {{ g.format }} ({{ g.status }})</option>
+        }
+      </select>
+      <button (click)="refresh()">Refresh</button>
+      <label class="auto"><input type="checkbox" [ngModel]="autoRefresh()" (ngModelChange)="autoRefresh.set($event)"> auto</label>
+    </div>
+    @if (state(); as s) {
+      <div class="turn">
+        Turn {{ s.game.turn }} &middot; {{ s.game.phase ?? '-' }}
+        &middot; active: <b>{{ s.game.activeSeat ?? '-' }}</b>
+        &middot; priority: <b>{{ s.game.prioritySeat ?? '-' }}</b>
+        @if (s.game.status === 'complete') { &middot; <b class="result">result: {{ s.game.result }} ({{ s.game.resultReason }})</b> }
+      </div>
+      <div class="turn-controls">
+        <select [ngModel]="s.game.phase" (ngModelChange)="setPhase($event)">
+          @for (p of phases; track p) { <option [value]="p">{{ p }}</option> }
+        </select>
+        <button (click)="passPriority()" title="toggle priority">pass</button>
+        <button (click)="nextTurn()" title="advance turn + untap active">next turn &raquo;</button>
+      </div>
+    }
+  </header>
+
+  @if (error(); as e) { <div class="error">{{ e }}</div> }
+
+  @if (state(); as s) {
+    <div class="layout">
+      <main class="table">
+        @for (seat of ['opponent', 'player']; track seat) {
+          <section class="seat" [class.opponent]="seat === 'opponent'" [class.player]="seat === 'player'">
+            <div class="seat-head">
+              <span class="who">{{ seat === 'opponent' ? 'Opponent (Claude)' : 'You (player)' }}</span>
+              <span class="life">&hearts; {{ (seat === 'opponent' ? opponent() : player())?.life }}</span>
+              <button class="mini" (click)="adjustLife(seat, -1)" title="lose 1 life">&minus;</button>
+              <button class="mini" (click)="adjustLife(seat, 1)" title="gain 1 life">+</button>
+              <span class="mana">{{ pool(seat === 'opponent' ? opponent() : player()) }}</span>
+              <span class="seat-controls">
+                <button (click)="draw(seat)" title="draw a card">draw</button>
+                @for (m of manaColors; track m) {
+                  <button class="mana-btn" [attr.data-c]="m" (click)="addMana(seat, m)" title="add {{ m }}">{{ m }}</button>
+                }
+                <button (click)="clearMana(seat)" title="empty mana pool">clear</button>
+                <button (click)="untapAll(seat)" title="untap all permanents">untap</button>
+                <button (click)="shuffle(seat)" title="shuffle library">shuffle</button>
+                <button (click)="mulligan(seat)" title="London mulligan">mull</button>
+              </span>
+            </div>
+            @for (z of zones; track z) {
+              @if (cardsIn(seat, z).length || z === 'battlefield' || z === 'hand') {
+                <div class="zone">
+                  <div class="zone-label">{{ z }} ({{ cardsIn(seat, z).length }})</div>
+                  @if (z === 'library') {
+                    <!-- libraries are hidden: show a single face-down pile + count -->
+                    <div class="cards">
+                      @if (cardsIn(seat, z).length) {
+                        <figure class="card back deck" title="library">
+                          <span class="count">{{ cardsIn(seat, z).length }}</span>
+                        </figure>
+                      }
+                    </div>
+                  } @else {
+                    <div class="cards">
+                      @for (c of cardsIn(seat, z); track c.id) {
+                        <figure class="card" [class.tapped]="c.tapped" [class.token]="c.isToken"
+                                [class.back]="isHidden(c)" [class.selected]="selectedId2() === c.id"
+                                (click)="selectCard(c)"
+                                [title]="isHidden(c) ? 'hidden' : c.cardName + (counters(c) ? ' [' + counters(c) + ']' : '')">
+                          @if (isHidden(c)) {
+                            <span class="hidden-mark"></span>
+                          } @else {
+                            <img [src]="imageUrl(c.cardName)" (error)="onImgError($event)" alt="{{ c.cardName }}">
+                            <span class="name">{{ c.cardName }}</span>
+                            @if (counters(c)) { <span class="badge">{{ counters(c) }}</span> }
+                          }
+                        </figure>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </section>
+        }
+      </main>
+
+      <aside class="log">
+        <h3>Play log</h3>
+        @for (l of s.recentLog; track l.id) {
+          <div class="log-row"><span class="seq">{{ l.seq }}</span><span class="actor {{ l.actor }}">{{ l.actor }}</span><span class="desc">{{ l.description }}</span></div>
+        }
+      </aside>
+    </div>
+  } @else {
+    <div class="empty">No game loaded. Start one via <code>POST /api/games</code>.</div>
+  }
+
+  @if (selected(); as c) {
+    <div class="action-bar">
+      <span class="sel-name">{{ isHidden(c) ? '(hidden card)' : c.cardName }}</span>
+      <span class="sel-meta">{{ c.controllerSeat }} &middot; {{ c.zone }}{{ counters(c) ? ' [' + counters(c) + ']' : '' }}</span>
+      <button (click)="toggleTap(c)">{{ c.tapped ? 'untap' : 'tap' }}</button>
+      <span class="grp">
+        <span class="grp-label">move:</span>
+        @for (z of zoneTargets; track z) {
+          <button (click)="moveSelected(z)">{{ z }}</button>
+        }
+        <button (click)="moveSelected('library', 0)" title="to top of library">lib top</button>
+        <button (click)="moveSelected('library')" title="to bottom of library">lib bot</button>
+      </span>
+      <span class="grp">
+        <span class="grp-label">+1/+1:</span>
+        <button (click)="bumpCounter(c, '+1/+1', 1)">+</button>
+        <button (click)="bumpCounter(c, '+1/+1', -1)">&minus;</button>
+      </span>
+      <button class="close" (click)="clearSelection()" title="deselect">&times;</button>
+    </div>
+  }
+</div>
